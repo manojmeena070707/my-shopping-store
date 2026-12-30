@@ -620,6 +620,15 @@ async function initializeDatabase() {
       created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
     )
   `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS store_gift_redemptions (
+      gift_id BIGINT NOT NULL REFERENCES store_gift_codes(id),
+      customer_email VARCHAR(255) NOT NULL,
+      order_id VARCHAR(100) NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (gift_id, customer_email)
+    )
+  `);
   /* ORDERS */
 
   await pool.query(`
@@ -1467,7 +1476,12 @@ app.get(
       }
       const params = [];
       const where = ["active = TRUE", "LOWER(COALESCE(category, '')) <> 'grocery'"];
-      if (sort === "sale") where.push("discount > 0");
+      if (sort === "sale") {
+        const sale = await getSetting("black_friday", {enabled:false, product_ids:[]});
+        const ids = sale.enabled && Array.isArray(sale.product_ids) ? sale.product_ids.map(String) : [];
+        params.push(ids);
+        where.push("id::text = ANY($" + params.length + "::text[])");
+      }
       if (brand) {
         params.push(brand);
         const p = "$" + params.length;
@@ -2167,6 +2181,12 @@ app.post(
           throw new Error("This gift code has reached its usage limit.");
         }
 
+        const priorUse = await client.query(
+          `SELECT 1 FROM store_gift_redemptions WHERE gift_id = $1 AND customer_email = $2`,
+          [gift.id, email.toLowerCase()]
+        );
+        if (priorUse.rows.length) throw new Error("This gift code has already been used by this account.");
+
         const eligibleItems = verifiedItems.filter(
           item => String(item.id) === String(gift.product_id)
         );
@@ -2305,6 +2325,13 @@ app.post(
         ]
       );
 
+      if (appliedGiftCode) {
+        await client.query(
+          `INSERT INTO store_gift_redemptions (gift_id, customer_email, order_id)
+           SELECT id, $2, $3 FROM store_gift_codes WHERE code = $1`,
+          [appliedGiftCode, email.toLowerCase(), orderId]
+        );
+      }
       await client.query(
         "COMMIT"
       );
@@ -3467,6 +3494,37 @@ app.get(
   }
 );
 
+/* BLACK FRIDAY COLLECTION */
+app.get("/api/black-friday", async (req, res) => {
+  try {
+    const sale = await getSetting("black_friday", {enabled:false, title:"Black Friday", description:"Explore selected deals.", product_ids:[]});
+    const ids = sale.enabled && Array.isArray(sale.product_ids) ? sale.product_ids.map(String) : [];
+    const result = await pool.query(
+      "SELECT COALESCE(MAX(discount),0) AS max_discount, COUNT(*)::int AS count FROM store_products WHERE active = TRUE AND id::text = ANY($1::text[])", [ids]
+    );
+    return res.json({enabled: Boolean(sale.enabled && result.rows[0].count), title:sale.title || "Black Friday",
+      description:sale.description || "Explore selected deals.", max_discount:Number(result.rows[0].max_discount) || 0});
+  } catch (error) { return res.status(500).json({message:"Unable to load sale."}); }
+});
+app.get("/api/admin/black-friday", requireAdmin, async (req,res) => {
+  try { return res.json({sale:await getSetting("black_friday", {enabled:false, title:"Black Friday", description:"Explore selected deals.", product_ids:[]})}); }
+  catch (error) { return res.status(500).json({message:"Unable to load sale settings."}); }
+});
+app.put("/api/admin/black-friday", requireAdmin, async (req,res) => {
+  try {
+    const ids = [...new Set((Array.isArray(req.body.product_ids) ? req.body.product_ids : []).map(String))];
+    if (ids.length > 1000) return res.status(400).json({message:"Select up to 1000 products."});
+    const result = await pool.query("SELECT id::text AS id FROM store_products WHERE active = TRUE AND id::text = ANY($1::text[])", [ids]);
+    if (result.rows.length !== ids.length) return res.status(400).json({message:"Some selected products are unavailable."});
+    const sale = {enabled:Boolean(req.body.enabled), title:String(req.body.title || "Black Friday").trim().slice(0,80),
+      description:String(req.body.description || "Explore selected deals.").trim().slice(0,240), product_ids:ids};
+    if (sale.enabled && !ids.length) return res.status(400).json({message:"Select at least one product before enabling the sale."});
+    await setSetting("black_friday", sale);
+    clearPublicCatalogCache();
+    return res.json({sale});
+  } catch (error) { return res.status(500).json({message:"Unable to save sale settings."}); }
+});
+
 /* ADMIN GIFT CODES */
 app.get("/api/admin/gift-codes", requireAdmin, async (req, res) => {
   try {
@@ -3516,6 +3574,25 @@ app.post("/api/admin/gift-codes", requireAdmin, async (req, res) => {
     }
     return res.status(500).json({ message: "Unable to create gift code." });
   }
+});
+
+app.put("/api/admin/gift-codes/:id", requireAdmin, async (req,res) => {
+  try {
+    const productId = String(req.body.product_id || "").trim();
+    const type = String(req.body.discount_type || "");
+    const value = Number(req.body.discount_value);
+    const max = Number(req.body.max_uses);
+    if (!productId || !["percent","amount"].includes(type) || !Number.isFinite(value) || value <= 0 ||
+        (type === "percent" && value > 100) || !Number.isInteger(max) || max < 1)
+      return res.status(400).json({message:"Enter valid gift code details."});
+    const product = await pool.query("SELECT id FROM store_products WHERE id::text = $1 AND active = TRUE", [productId]);
+    if (!product.rows.length) return res.status(400).json({message:"Selected product is unavailable."});
+    const result = await pool.query(`UPDATE store_gift_codes SET product_id=$2, discount_type=$3,
+      discount_value=$4, max_uses=$5, expires_at=$6 WHERE id=$1 AND used_count <= $5 RETURNING *`,
+      [req.params.id, productId, type, value, max, req.body.expires_at || null]);
+    if (!result.rows.length) return res.status(400).json({message:"Code not found or limit is below existing uses."});
+    return res.json({gift_code:result.rows[0]});
+  } catch (error) { return res.status(500).json({message:"Unable to update gift code."}); }
 });
 
 app.patch("/api/admin/gift-codes/:id", requireAdmin, async (req, res) => {

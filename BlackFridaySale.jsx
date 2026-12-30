@@ -29,7 +29,7 @@ function SaleArtwork() {
   </svg>;
 }
 
-export default function BlackFridaySale({ blocked, onShop, maxDiscount }) {
+export default function BlackFridaySale({ blocked, onShop, maxDiscount, title = "Black Friday", description = "Explore selected deals." }) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     if (blocked) return;
@@ -53,14 +53,14 @@ export default function BlackFridaySale({ blocked, onShop, maxDiscount }) {
     {open ? <aside className="bf-panel" aria-label="Black Friday Sale">
       <button className="bf-close" aria-label="Close Black Friday Sale" onClick={() => setOpen(false)}>×</button>
       <div className="bf-visual">
-        <div className="bf-visual-copy"><span>THE SALE EVENT</span><strong>Black Friday</strong><small>SALE</small></div>
+        <div className="bf-visual-copy"><span>THE SALE EVENT</span><strong>{title}</strong><small>SALE</small></div>
         <SaleArtwork />
       </div>
       <div className="bf-content">
         <p className="bf-discount">{maxDiscount > 0 ? <>Up to <b>{maxDiscount}%</b> off</> : "Explore sale offers"}</p>
-        <p className="bf-note">Explore selected deals. Discounts vary by product.</p>
+        <p className="bf-note">{description}</p>
         <button className="bf-shop" onClick={() => { setOpen(false); onShop(); }}>Shop sale <span aria-hidden="true">→</span></button>
       </div>
-    </aside> : <button className="bf-tab" onClick={() => setOpen(true)} aria-label="Open Black Friday Sale">Black Friday <span>✦</span></button>}
+    </aside> : <button className="bf-tab" onClick={() => setOpen(true)} aria-label="Open Black Friday Sale">{title} <span>✦</span></button>}
   </div>;
 }

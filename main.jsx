@@ -1,5 +1,6 @@
 import BrandRail from "./BrandRail";
 import BlackFridaySale from "./BlackFridaySale";
+import BlackFridayAdmin from "./BlackFridayAdmin";
 import StoreShowcase from "./StoreShowcase";
 import IndiaAddressFields from "./IndiaAddressFields";
 import { QRCodeSVG } from "qrcode.react";
@@ -430,14 +431,12 @@ function StoreApp() {
   });
 
   const [homepageReady, setHomepageReady] = useState(false);
-  const [saleMaxDiscount, setSaleMaxDiscount] = useState(null);
+  const [saleConfig, setSaleConfig] = useState(null);
   useEffect(() => {
     if (!homepageReady) return;
     let cancelled = false;
-    apiFetch("/api/products?sort=discount&limit=12").then(data => {
-      const max = Math.max(0, ...(Array.isArray(data.products) ? data.products : []).map(p => Number(p.discount) || 0));
-      if (!cancelled) setSaleMaxDiscount(Math.min(95, Math.floor(max)));
-    }).catch(() => { if (!cancelled) setSaleMaxDiscount(0); });
+    apiFetch("/api/black-friday").then(data => { if (!cancelled) setSaleConfig(data); })
+      .catch(() => { if (!cancelled) setSaleConfig(null); });
     return () => { cancelled = true; };
   }, [homepageReady]);
   const [offerOpen, setOfferOpen] = useState(false);
@@ -1080,6 +1079,8 @@ function StoreApp() {
     setCheckoutOpen(true);
   }
 
+  useEffect(() => { setAppliedGiftCode(null); }, [cart]);
+
   async function applyGiftCode() {
     if (!giftCodeInput.trim()) {
       notify("Enter a gift code.");
@@ -1487,7 +1488,7 @@ function StoreApp() {
         </div>
       )}
 
-      {homepageReady && saleMaxDiscount !== null && <BlackFridaySale maxDiscount={saleMaxDiscount} blocked={Boolean(offerOpen || cartOpen || loginOpen || checkoutOpen || paymentOpen || selectedProduct || sort === "sale")}
+      {homepageReady && saleConfig?.enabled && <BlackFridaySale title={saleConfig.title} description={saleConfig.description} maxDiscount={saleConfig.max_discount} blocked={Boolean(offerOpen || cartOpen || loginOpen || checkoutOpen || paymentOpen || selectedProduct || sort === "sale")}
         onShop={() => {
           setWishlistOnly(false); setSelectedBrand(""); setCategory("All"); setSearch(""); setSort("sale"); setPage(1);
           document.getElementById("catalog")?.scrollIntoView({behavior:"smooth"});
@@ -2676,6 +2677,7 @@ function AdminApp() {
 
   const [securityLogs, setSecurityLogs] = useState([]);
   const [giftCodes, setGiftCodes] = useState([]);
+  const [editingGift, setEditingGift] = useState(null);
   const [giftForm, setGiftForm] = useState({ code: "", product_id: "", discount_type: "percent", discount_value: 10, max_uses: 1, expires_at: "" });
 
   const [
@@ -2936,14 +2938,15 @@ function AdminApp() {
     event.preventDefault();
     try {
       setFormLoading(true);
-      const data = await apiFetch("/api/admin/gift-codes", {
-        method: "POST",
+      const data = await apiFetch(editingGift ? `/api/admin/gift-codes/${editingGift}` : "/api/admin/gift-codes", {
+        method: editingGift ? "PUT" : "POST",
         headers: { ...adminHeaders(), "Content-Type": "application/json" },
         body: JSON.stringify(giftForm),
       });
-      setGiftCodes(old => [data.gift_code, ...old]);
+      setGiftCodes(old => editingGift ? old.map(c => c.id === editingGift ? data.gift_code : c) : [data.gift_code, ...old]);
+      setEditingGift(null);
       setGiftForm({ code: "", product_id: "", discount_type: "percent", discount_value: 10, max_uses: 1, expires_at: "" });
-      notify("Gift code created successfully.");
+      notify(editingGift ? "Gift code updated." : "Gift code created successfully.");
     } catch (err) { handleAdminError(err); }
     finally { setFormLoading(false); }
   }
@@ -3678,6 +3681,10 @@ function AdminApp() {
             [
               "reviews",
               "Reviews",
+            ],
+            [
+              "black-friday",
+              "Black Friday",
             ],
             [
               "gift-codes",
@@ -4633,26 +4640,29 @@ function AdminApp() {
             </section>
           )}
 
+          {tab === "black-friday" && <BlackFridayAdmin apiFetch={apiFetch} adminHeaders={adminHeaders} products={adminProducts} notify={notify} />}
+
           {tab === "gift-codes" && (
             <section>
               <AdminTitle title="Gift Codes" subtitle="Create and manage product discount codes." />
               <div className="admin-card">
                 <form onSubmit={createGiftCode}>
                   <div className="form-grid">
-                    <div className="field"><label>Gift Code</label><input value={giftForm.code} onChange={e => setGiftForm(v => ({...v, code:e.target.value.toUpperCase()}))} placeholder="WELCOME10" required /></div>
+                    <div className="field"><label>Gift Code</label><input disabled={!!editingGift} value={giftForm.code} onChange={e => setGiftForm(v => ({...v, code:e.target.value.toUpperCase()}))} placeholder="WELCOME10" required /></div>
                     <div className="field"><label>Eligible Product</label><select value={giftForm.product_id} onChange={e => setGiftForm(v => ({...v, product_id:e.target.value}))} required><option value="">Select product</option>{adminProducts.map(p => <option key={p.id} value={p.id}>{p.name} · {p.id}</option>)}</select></div>
                     <div className="field"><label>Discount Type</label><select value={giftForm.discount_type} onChange={e => setGiftForm(v => ({...v, discount_type:e.target.value}))}><option value="percent">Percentage (%)</option><option value="amount">Fixed Amount (INR)</option></select></div>
                     <div className="field"><label>Discount Value</label><input type="number" min="0.01" max={giftForm.discount_type === "percent" ? 100 : undefined} step="0.01" value={giftForm.discount_value} onChange={e => setGiftForm(v => ({...v, discount_value:e.target.value}))} required /></div>
-                    <div className="field"><label>Maximum Uses</label><input type="number" min="1" step="1" value={giftForm.max_uses} onChange={e => setGiftForm(v => ({...v, max_uses:e.target.value}))} required /></div>
+                    <div className="field"><label>Maximum Customers</label><input type="number" min="1" step="1" value={giftForm.max_uses} onChange={e => setGiftForm(v => ({...v, max_uses:e.target.value}))} required /></div>
                     <div className="field"><label>Expiry (Optional)</label><input type="datetime-local" value={giftForm.expires_at || ""} onChange={e => setGiftForm(v => ({...v, expires_at:e.target.value || null}))} /></div>
                   </div>
-                  <button className="primary" type="submit" disabled={formLoading}>{formLoading ? "Creating..." : "Create Gift Code"}</button>
+                  <button className="primary" type="submit" disabled={formLoading}>{formLoading ? "Saving..." : editingGift ? "Save Gift Code" : "Create Gift Code"}</button>
+                  {editingGift && <button type="button" className="secondary" onClick={() => { setEditingGift(null); setGiftForm({code:"",product_id:"",discount_type:"percent",discount_value:10,max_uses:1,expires_at:""}); }}>Cancel edit</button>}
                 </form>
               </div>
               <div className="admin-card table-wrap" style={{marginTop:16}}>
                 <h3>Existing Gift Codes</h3>
                 <table><thead><tr><th>Code</th><th>Product</th><th>Discount</th><th>Uses</th><th>Status</th><th>Action</th></tr></thead>
-                  <tbody>{giftCodes.map(item => <tr key={item.id}><td>{item.code}</td><td>{item.product_id}</td><td>{item.discount_type === "percent" ? `${item.discount_value}%` : `INR ${item.discount_value}`}</td><td>{item.used_count} / {item.max_uses}</td><td>{item.active ? "Active" : "Disabled"}</td><td><button className="secondary" onClick={() => toggleGiftCode(item)}>{item.active ? "Disable" : "Enable"}</button></td></tr>)}{!giftCodes.length && <tr><td colSpan="6">No gift codes created yet.</td></tr>}</tbody>
+                  <tbody>{giftCodes.map(item => <tr key={item.id}><td>{item.code}</td><td>{item.product_id}</td><td>{item.discount_type === "percent" ? `${item.discount_value}%` : `INR ${item.discount_value}`}</td><td>{item.used_count} / {item.max_uses}</td><td>{item.active ? "Active" : "Disabled"}</td><td><button className="secondary" onClick={() => { setEditingGift(item.id); setGiftForm({code:item.code,product_id:String(item.product_id),discount_type:item.discount_type,discount_value:Number(item.discount_value),max_uses:item.max_uses,expires_at:item.expires_at ? new Date(new Date(item.expires_at).getTime() - new Date(item.expires_at).getTimezoneOffset()*60000).toISOString().slice(0,16) : ""}); window.scrollTo({top:0,behavior:"smooth"}); }}>Edit</button> <button className="secondary" onClick={() => toggleGiftCode(item)}>{item.active ? "Disable" : "Enable"}</button></td></tr>)}{!giftCodes.length && <tr><td colSpan="6">No gift codes created yet.</td></tr>}</tbody>
                 </table>
               </div>
             </section>

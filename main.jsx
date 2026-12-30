@@ -1440,8 +1440,8 @@ function StoreApp() {
             }}>
             <button ref={offerCloseRef} className="offer-close" aria-label="Close welcome offer" onClick={() => setOfferOpen(false)}>×</button>
             <div className="offer-artwork">
-              <img src={homepage.settings.offer_image || "/welcome-premium.jpg"} alt="Premium fashion, handbags and jewellery collection"
-                onError={(e) => { if (!e.currentTarget.src.endsWith("/welcome-premium.jpg")) e.currentTarget.src = "/welcome-premium.jpg"; }} />
+              <img src={homepage.settings.offer_image || "/welcome-indian-shopping.jpg"} alt="A couple shopping at an Indian market"
+                onError={(e) => { if (!e.currentTarget.src.endsWith("/welcome-indian-shopping.jpg")) e.currentTarget.src = "/welcome-indian-shopping.jpg"; }} />
             </div>
             <div className="offer-body">
               <div className="offer-badge">SPECIAL OFFER</div>

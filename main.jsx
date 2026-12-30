@@ -1,3 +1,4 @@
+import BlackFridaySale from "./BlackFridaySale";
 import StoreShowcase from "./StoreShowcase";
 import IndiaAddressFields from "./IndiaAddressFields";
 import { QRCodeSVG } from "qrcode.react";
@@ -425,6 +426,17 @@ function StoreApp() {
     new_arrivals: [],
   });
 
+  const [homepageReady, setHomepageReady] = useState(false);
+  const [saleMaxDiscount, setSaleMaxDiscount] = useState(null);
+  useEffect(() => {
+    if (!homepageReady) return;
+    let cancelled = false;
+    apiFetch("/api/products?sort=discount&limit=12").then(data => {
+      const max = Math.max(0, ...(Array.isArray(data.products) ? data.products : []).map(p => Number(p.discount) || 0));
+      if (!cancelled) setSaleMaxDiscount(Math.min(95, Math.floor(max)));
+    }).catch(() => { if (!cancelled) setSaleMaxDiscount(0); });
+    return () => { cancelled = true; };
+  }, [homepageReady]);
   const [offerOpen, setOfferOpen] = useState(false);
   const offerCloseRef = useRef(null);
   const [heroSlide, setHeroSlide] = useState(0);
@@ -605,6 +617,8 @@ function StoreApp() {
       }
     } catch (error) {
       console.error("Homepage load error:", error);
+    } finally {
+      setHomepageReady(true);
     }
   }
 
@@ -685,7 +699,10 @@ function StoreApp() {
     : products;
 
   const visibleProducts = filteredProducts;
-  const filteredBrowse = Boolean(wishlistOnly || search.trim() || (category && category !== "All"));
+  useEffect(() => {
+    if (sort === "sale" && (wishlistOnly || search.trim() || category !== "All")) setSort("popular");
+  }, [sort, wishlistOnly, search, category]);
+  const filteredBrowse = Boolean(wishlistOnly || search.trim() || sort === "sale" || (category && category !== "All"));
   // Auto-slide the homepage product rail every 2 seconds.
   // It uses the existing product cards and does not touch cart/payment logic.
   useEffect(() => {
@@ -1350,6 +1367,8 @@ function StoreApp() {
             onClick={() => {
               setCategory("All");
               setSearch("");
+              setSort("popular");
+              setWishlistOnly(false);
               setPage(1);
               window.scrollTo({ top: 0, behavior: "smooth" });
             }}
@@ -1455,6 +1474,11 @@ function StoreApp() {
         </div>
       )}
 
+      {homepageReady && saleMaxDiscount !== null && <BlackFridaySale maxDiscount={saleMaxDiscount} blocked={Boolean(offerOpen || cartOpen || loginOpen || checkoutOpen || paymentOpen || selectedProduct || sort === "sale")}
+        onShop={() => {
+          setWishlistOnly(false); setCategory("All"); setSearch(""); setSort("sale"); setPage(1);
+          document.getElementById("catalog")?.scrollIntoView({behavior:"smooth"});
+        }} />}
       {!filteredBrowse && homepage.settings.show_categories !== false && <StoreShowcase categories={categories}
         onCategory={(item) => { setCategory(item); document.getElementById("catalog")?.scrollIntoView({behavior:"smooth"}); }}
         onViewAll={() => document.getElementById("catalog")?.scrollIntoView({behavior:"smooth"})} />}
@@ -1520,7 +1544,7 @@ function StoreApp() {
       >
         <div className="section-title">
           <h2>
-            {wishlistOnly ? "Your Wishlist" : "Explore Products"}
+            {wishlistOnly ? "Your Wishlist" : sort === "sale" ? "Black Friday Deals" : "Explore Products"}
           </h2>
 
           <span className="result-count">
@@ -1572,6 +1596,7 @@ function StoreApp() {
               Highest Rated
             </option>
 
+            <option value="sale">Black Friday Deals</option>
             <option value="discount">
               Biggest Discount
             </option>

@@ -1464,6 +1464,7 @@ app.get(
       }
       const params = [];
       const where = ["active = TRUE", "LOWER(COALESCE(category, '')) <> 'grocery'"];
+      if (sort === "sale") where.push("discount > 0");
       if (category && category.toLowerCase() !== "all") {
         params.push(category);
         const cat = category.toLowerCase();
@@ -1511,14 +1512,14 @@ app.get(
       if (sort === "price-low") orderBy = "price ASC, created_at DESC";
       if (sort === "price-high") orderBy = "price DESC, created_at DESC";
       if (sort === "rating") orderBy = "rating DESC, created_at DESC";
-      if (sort === "discount") orderBy = "discount DESC, created_at DESC";
+      if (sort === "discount" || sort === "sale") orderBy = "discount DESC, created_at DESC";
       if (sort === "new-arrival") orderBy = "created_at DESC";
       if (sort === "best-selling") orderBy = "best_selling DESC, rating DESC, created_at DESC";
       const offset = (page - 1) * pageSize;
       params.push(pageSize, offset);
       const dataParams = [...params];
       const countParams = params.slice(0, -2);
-      const countKey = JSON.stringify({ category: category.toLowerCase(), search: search.toLowerCase() });
+      const countKey = JSON.stringify({ category: category.toLowerCase(), search: search.toLowerCase(), sale: sort === "sale" });
       const cachedCount = publicProductCountCache.get(countKey);
       const nowForCount = Date.now();
 

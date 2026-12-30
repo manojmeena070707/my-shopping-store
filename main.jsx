@@ -1,3 +1,4 @@
+import StoreShowcase from "./StoreShowcase";
 import React, {
   useEffect,
   useRef,
@@ -1372,21 +1373,9 @@ function StoreApp() {
         </div>
       )}
 
-      {!filteredBrowse && homepage.settings.show_categories !== false && <section className="home-section shop-categories-section" id="shop-categories">
-        <div className="section-title">
-          <h2>Shop By Categories</h2>
-          <button className="text-link" onClick={() => document.getElementById("catalog")?.scrollIntoView({behavior:"smooth"})}>View All →</button>
-        </div>
-        <div className="category-showcase-grid">
-          {categories.filter((item) => item !== "All" && !["grocery", "mobile", "mobiles", "mobile accessories", "laptop", "laptops", "laptop accessories"].includes(String(item).trim().toLowerCase())).map((item) => (
-            <button key={`show-${item}`} className="category-tile" onClick={() => { setCategory(item); document.getElementById("catalog")?.scrollIntoView({behavior:"smooth"}); }}>
-              <span>{({All:"🛍️",Women:"👗",Men:"👔",Electronics:"🎧",Beauty:"💄",Footwear:"👟",Home:"🛋️",Kitchen:"🍳",Accessories:"👜",Kids:"🧸",Sports:"⚽",Bags:"👜",Jewellery:"💎",Watches:"⌚"})[item] || "🛍️"}</span>
-              <b>{item}</b>
-            </button>
-          ))}
-        </div>
-      </section>}
-
+      {!filteredBrowse && homepage.settings.show_categories !== false && <StoreShowcase categories={categories}
+        onCategory={(item) => { setCategory(item); document.getElementById("catalog")?.scrollIntoView({behavior:"smooth"}); }}
+        onViewAll={() => document.getElementById("catalog")?.scrollIntoView({behavior:"smooth"})} />}
       {!filteredBrowse && homepage.settings.show_deals !== false && products.some((product) => Number(product.discount) > 0) && <section className="deals-section">
         <div className="section-title">
           <h2>⚡ Top Discounts</h2>

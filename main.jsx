@@ -426,6 +426,7 @@ function StoreApp() {
   });
 
   const [offerOpen, setOfferOpen] = useState(false);
+  const offerCloseRef = useRef(null);
   const [heroSlide, setHeroSlide] = useState(0);
   const [heroPaused, setHeroPaused] = useState(false);
   const [heroTouchStart, setHeroTouchStart] = useState(null);
@@ -574,6 +575,18 @@ function StoreApp() {
     return () =>
       clearTimeout(timer);
   }, [notice]);
+
+  useEffect(() => {
+    if (!offerOpen) return;
+    const previousFocus = document.activeElement;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    offerCloseRef.current?.focus();
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      if (previousFocus instanceof HTMLElement) previousFocus.focus();
+    };
+  }, [offerOpen]);
 
   async function loadHomepage() {
     try {
@@ -1414,12 +1427,25 @@ function StoreApp() {
 
       {offerOpen && (
         <div className="offer-overlay" onClick={() => setOfferOpen(false)}>
-          <div className="offer-popup" onClick={(e) => e.stopPropagation()}>
-            <button className="offer-close" onClick={() => setOfferOpen(false)}>×</button>
-            {homepage.settings.offer_image && <img src={homepage.settings.offer_image} alt="Offer" />}
+          <div className="offer-popup" role="dialog" aria-modal="true" aria-labelledby="welcome-offer-title"
+            onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") setOfferOpen(false);
+              if (e.key === "Tab") {
+                const buttons = e.currentTarget.querySelectorAll("button");
+                const first = buttons[0], last = buttons[buttons.length - 1];
+                if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+                else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+              }
+            }}>
+            <button ref={offerCloseRef} className="offer-close" aria-label="Close welcome offer" onClick={() => setOfferOpen(false)}>×</button>
+            <div className="offer-artwork">
+              <img src={homepage.settings.offer_image || "/welcome-premium.jpg"} alt="Premium fashion, handbags and jewellery collection"
+                onError={(e) => { if (!e.currentTarget.src.endsWith("/welcome-premium.jpg")) e.currentTarget.src = "/welcome-premium.jpg"; }} />
+            </div>
             <div className="offer-body">
               <div className="offer-badge">SPECIAL OFFER</div>
-              <h2>{homepage.settings.offer_title || "Welcome to MeeshooShopping"}</h2>
+              <h2 id="welcome-offer-title">{homepage.settings.offer_title || "Welcome to MeeshooShopping"}</h2>
               <p>{homepage.settings.offer_text || "Shop our latest deals today."}</p>
               <button className="hero-button" onClick={() => { setOfferOpen(false); document.getElementById("catalog")?.scrollIntoView({behavior:"smooth"}); }}>
                 {homepage.settings.offer_button || "Shop Now"}
@@ -6268,6 +6294,22 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 .benefits-group strong { color:#211719; font-size:12px; }
 .benefits-group a strong { color:#78111b; }
 @media(max-width:700px) { .benefits-group > div,.benefits-group > a { min-width:165px; } }
+
+/* Responsive welcome artwork */
+.offer-overlay { padding:max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+.offer-popup { width:min(520px, 100%); max-height:calc(100vh - 24px); max-height:calc(100dvh - 24px); overflow-y:auto; border:1px solid #dfbd8b; border-radius:22px; background:#fffaf3; box-shadow:0 24px 80px rgba(0,0,0,.38); }
+.offer-artwork { width:100%; aspect-ratio:16/9; background:#570e1a; overflow:hidden; }
+.offer-popup .offer-artwork img { display:block; width:100%; height:100%; max-height:none; object-fit:contain; }
+.offer-popup .offer-close { z-index:2; top:10px; right:10px; width:36px; height:36px; display:grid; place-items:center; padding:0; line-height:1; color:#48101a; }
+.offer-popup .offer-body { padding:22px 26px 26px; }
+.offer-popup .offer-body h2 { font-size:clamp(22px, 5vw, 30px); line-height:1.15; color:#43131b; }
+.offer-popup .offer-body p { margin:9px 0 16px; line-height:1.5; }
+.offer-popup .offer-badge { color:#8d4b16; }
+@media(max-width:480px) {
+  .offer-popup { border-radius:17px; }
+  .offer-popup .offer-body { padding:16px 18px 19px; }
+  .offer-popup .offer-body .hero-button { width:100%; }
+}
 
 `;
 

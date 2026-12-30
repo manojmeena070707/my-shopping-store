@@ -1,21 +1,21 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import "./BrandRail.css";
 
 const featured = ["Nike","Adidas","Bata","Levi's","Puma","Reebok","Skechers","ASICS","New Balance","Woodland","Campus","Red Tape","Allen Solly","Peter England","Van Heusen","Louis Philippe","U.S. Polo Assn.","H&M","Zara","Biba","Libas","Manyavar","Titan","Fastrack","Casio","Fossil","boAt","JBL","Sony","Samsung","Philips","Lakmé","Maybelline","Nivea","Himalaya"];
-
-function wordmarkClass(name) {
-  if (["Levi's","Bata","Fastrack"].includes(name)) return "script";
-  if (["Zara","Louis Philippe","Biba","Libas","Fossil"].includes(name)) return "serif";
-  if (["Nike","Adidas","Puma","Reebok","Skechers"].includes(name)) return "sport";
-  return "";
-}
+const slug = name => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+const logoSlug = name => slug(name.replace(/é/g, "e"));
 
 export default function BrandRail({ brands = [], selected, onSelect }) {
   const rail = useRef(null);
   const pauseUntil = useRef(0);
   const focus = useRef(false);
   const [hover, setHover] = useState(false);
-  const names = [...new Map([...featured, ...brands].filter(Boolean).map(n => [String(n).toLowerCase(), String(n)])).values()];
+  const names = featured.map(name => brands.find(b => String(b).toLowerCase() === name.toLowerCase()) || name);
+
+  useLayoutEffect(() => {
+    const el = rail.current;
+    if (el?.firstElementChild) el.scrollLeft = el.firstElementChild.getBoundingClientRect().width;
+  }, []);
 
   useEffect(() => {
     const el = rail.current;
@@ -32,8 +32,8 @@ export default function BrandRail({ brands = [], selected, onSelect }) {
       } else {
         const width = el.firstElementChild?.getBoundingClientRect().width || 0;
         if (width > 0 && el.scrollWidth > el.clientWidth) {
-          pos += delta * .018;
-          if (pos >= width) pos %= width;
+          pos -= delta * .018;
+          if (pos <= 0) pos = ((pos % width) + width) % width;
           el.scrollLeft = pos;
         }
       }
@@ -41,7 +41,7 @@ export default function BrandRail({ brands = [], selected, onSelect }) {
     };
     frame = requestAnimationFrame(tick);
     return () => { cancelAnimationFrame(frame); observer.disconnect(); };
-  }, [hover, names.length]);
+  }, [hover]);
 
   const pause = () => { pauseUntil.current = performance.now() + 4000; };
   return <section className="brand-rail-section" aria-label="Premium brands">
@@ -54,9 +54,12 @@ export default function BrandRail({ brands = [], selected, onSelect }) {
       onFocusCapture={() => { focus.current = true; }}
       onBlurCapture={e => { if (!e.currentTarget.contains(e.relatedTarget)) { focus.current = false; pause(); } }}>
       {[0, 1].map(copy => <div key={copy} className="brand-rail-group" aria-hidden={copy ? true : undefined}>
-        {names.map(name => <button key={name} tabIndex={copy ? -1 : undefined}
-          className={"brand-card " + wordmarkClass(name) + (selected?.toLowerCase() === name.toLowerCase() ? " is-active" : "")}
-          onClick={() => onSelect(name)}>{name}</button>)}
+        {names.map((name, index) => <button key={name} tabIndex={copy ? -1 : undefined}
+          aria-label={name + " products"} title={name}
+          className={"brand-card" + (selected?.toLowerCase() === name.toLowerCase() ? " is-active" : "")}
+          onClick={() => onSelect(name)}>
+          <img src={"/brand-logo-" + logoSlug(featured[index]) + ".png"} alt="" draggable="false" />
+        </button>)}
       </div>)}
     </div>
   </section>;

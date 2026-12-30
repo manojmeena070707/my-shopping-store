@@ -42,6 +42,64 @@ const DEFAULT_CATEGORIES = [
   "Watches",
 ];
 
+
+function ShoppingBenefits({ telegramUrl }) {
+  const stripRef = useRef(null);
+  const pauseUntil = useRef(0);
+  const focused = useRef(false);
+  const touching = useRef(false);
+  const benefits = [
+    ["✦", "Fresh Finds", "Explore new collections"],
+    ["♡", "Your Wishlist", "Save products you love"],
+    ["🛍️", "Easy Shopping", "Browse by category"],
+    ["📦", "Order Updates", "Stay informed after checkout"],
+    ["💬", "Customer Support", "We are here to help"],
+    ["↻", "15-Day Replacement Policy", "Easy replacement support"],
+    ["✈️", "24×7 Telegram Support", "Chat with our support team"],
+    ["♥", "10 Million Trusted Customers", "Shopping with confidence"]
+  ];
+  useEffect(() => {
+    const strip = stripRef.current;
+    if (!strip) return;
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let frame, previous = 0, position = strip.scrollLeft, visible = true;
+    const observer = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; });
+    observer.observe(strip);
+    const tick = (time) => {
+      const elapsed = previous ? Math.min(time - previous, 50) : 0;
+      previous = time;
+      const groupWidth = strip.firstElementChild?.getBoundingClientRect().width || 0;
+      if (motion.matches || !visible || document.hidden || focused.current || touching.current || performance.now() < pauseUntil.current) {
+        position = strip.scrollLeft;
+      } else if (groupWidth > 0 && strip.scrollWidth > strip.clientWidth) {
+        position += elapsed * 0.012;
+        if (position >= groupWidth) position %= groupWidth;
+        strip.scrollLeft = position;
+      }
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => { cancelAnimationFrame(frame); observer.disconnect(); };
+  }, []);
+  const pause = () => { pauseUntil.current = performance.now() + 3500; };
+  return <section ref={stripRef} className="trust-strip" aria-label="Shopping benefits"
+    onWheel={pause} onPointerDown={() => { touching.current = true; pause(); }}
+    onPointerUp={() => { touching.current = false; pause(); }}
+    onPointerCancel={() => { touching.current = false; pause(); }}
+    onPointerLeave={() => { touching.current = false; }}
+    onFocusCapture={() => { focused.current = true; }}
+    onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) { focused.current = false; pause(); } }}>
+    {[0, 1].map(copy => <div className="benefits-group" key={copy} aria-hidden={copy === 1 ? true : undefined}>
+      {benefits.map(([icon, title, subtitle], index) => {
+        const content = <><span aria-hidden="true">{icon}</span><strong>{title}</strong><small>{subtitle}</small></>;
+        return index === 6
+          ? <a key={title} href={telegramUrl || "https://t.me/MeeshooShopping"} target="_blank" rel="noreferrer" tabIndex={copy ? -1 : undefined}>{content}</a>
+          : <div key={title}>{content}</div>;
+      })}
+    </div>)}
+  </section>;
+}
+
 function formatPrice(value) {
   return `₹${Number(value || 0).toLocaleString(
     "en-IN"
@@ -1352,16 +1410,7 @@ function StoreApp() {
         <div className="offers-showcase-grid">{homepage.settings.offers.filter((offer) => offer && offer.active !== false).map((offer) => <article className="offer-tile" key={offer.id}><div className="offer-tile-art">{offer.image ? <img src={offer.image} alt={offer.title || "Offer"} loading="lazy"/> : <span>{offer.discount || "SPECIAL OFFER"}</span>}</div><div className="offer-tile-copy"><small>{offer.discount || "SPECIAL OFFER"}</small><h3>{offer.title || "Explore this offer"}</h3><p>{offer.description || "Explore the latest offers."}</p><button className="secondary" onClick={() => openBannerDestination(offer.link)}>{offer.button_text || "Explore"} →</button></div></article>)}</div>
       </section>}
 
-      {!filteredBrowse && homepage.settings.show_trust_strip !== false && <section className="trust-strip" aria-label="Shopping benefits">
-        <div><span>✦</span><strong>Fresh Finds</strong><small>Explore new collections</small></div>
-        <div><span>♡</span><strong>Your Wishlist</strong><small>Save products you love</small></div>
-        <div><span>🛍️</span><strong>Easy Shopping</strong><small>Browse by category</small></div>
-        <div><span>📦</span><strong>Order Updates</strong><small>Stay informed after checkout</small></div>
-        <div><span>💬</span><strong>Customer Support</strong><small>We are here to help</small></div>
-        <div><span>↻</span><strong>15-Day Replacement Policy</strong><small>Easy replacement support</small></div>
-        <a href={homepage.settings.telegram_url || "https://t.me/MeeshooShopping"} target="_blank" rel="noreferrer"><span>✈️</span><strong>24×7 Telegram Support</strong><small>Chat with our support team</small></a>
-        <div><span>♥</span><strong>10 Million Trusted Customers</strong><small>Shopping with confidence</small></div>
-      </section>}
+      {!filteredBrowse && homepage.settings.show_trust_strip !== false && <ShoppingBenefits telegramUrl={homepage.settings.telegram_url} />}
 
       {offerOpen && (
         <div className="offer-overlay" onClick={() => setOfferOpen(false)}>
@@ -1479,19 +1528,7 @@ function StoreApp() {
         </div>
 
         <div className="toolbar">
-          <span className="result-count">
-            Showing{" "}
-            {totalProducts
-              ? (page - 1) * PRODUCTS_PER_PAGE + 1
-              : 0}
-            –
-            {Math.min(
-              page * PRODUCTS_PER_PAGE,
-              totalProducts
-            )}{" "}
-            of{" "}
-            {totalProducts}
-          </span>
+
 
           <select
             className="sort"
@@ -6219,6 +6256,17 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 .logout-link { margin-top:14px; color:#8f1420 !important; }
 .footer { background:linear-gradient(135deg,#100305,#2b080d 55%,#4c0c15) !important; }
 @media(max-width:700px) { .trust-strip { padding-left:10px !important; padding-right:10px !important; } .trust-strip > div,.trust-strip > a { min-width:165px; } .category-tile { flex-basis:125px !important; } .product-flags-grid { grid-template-columns:1fr; } .customer-account { min-width:0; } }
+
+/* Slowly moving benefits and discreet horizontal category scrolling. */
+.trust-strip { scrollbar-width:none !important; padding:0 0 8px !important; scroll-behavior:auto !important; }
+.trust-strip::-webkit-scrollbar,.category-showcase-grid::-webkit-scrollbar,.categories::-webkit-scrollbar { display:none !important; }
+.category-showcase-grid,.categories { scrollbar-width:none !important; -ms-overflow-style:none; }
+.trust-strip > .benefits-group { display:flex; flex:0 0 auto !important; padding:0; min-width:100% !important; min-height:0; border:0; background:transparent; }
+.benefits-group > div,.benefits-group > a { flex:1 0 auto; min-width:178px; min-height:68px; display:grid; grid-template-columns:34px 1fr; align-content:center; padding:9px 12px; background:#fff; border-right:1px solid #ead9dc; text-decoration:none; color:#211719; }
+.benefits-group strong { color:#211719; font-size:12px; }
+.benefits-group a strong { color:#78111b; }
+@media(max-width:700px) { .benefits-group > div,.benefits-group > a { min-width:165px; } }
+
 `;
 
 /* =====================================================

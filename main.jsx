@@ -322,6 +322,7 @@ function StoreApp() {
   const [accountTab, setAccountTab] = useState("profile");
   const [accountBusy, setAccountBusy] = useState(false);
   const selectedProductRequestRef = useRef(0);
+  const productLoadRef = useRef(0);
 
   const [user, setUser] = useState(null);
 
@@ -484,7 +485,7 @@ function StoreApp() {
       loadProducts(true);
     }, search.trim() ? 250 : 0);
 
-    return () => clearTimeout(timer);
+    return () => { clearTimeout(timer); ++productLoadRef.current; };
   }, [search, category, sort, page]);
 
   useEffect(() => {
@@ -537,6 +538,7 @@ function StoreApp() {
   }
 
   async function loadProducts(showLoading = true) {
+    const requestId = ++productLoadRef.current;
     try {
       if (showLoading) setLoading(true);
       setError("");
@@ -549,6 +551,7 @@ function StoreApp() {
       if (search.trim()) params.set("search", search.trim());
 
       const data = await apiFetch(`/api/products?${params.toString()}`);
+      if (requestId !== productLoadRef.current) return;
       const nextProducts = Array.isArray(data.products) ? data.products : [];
 
       setProducts(nextProducts);
@@ -570,11 +573,11 @@ function StoreApp() {
         } catch {}
       }
     } catch (err) {
-      if (!products.length) {
+      if (requestId === productLoadRef.current && !products.length) {
         setError(err.message || "Products could not be loaded.");
       }
     } finally {
-      if (showLoading) setLoading(false);
+      if (requestId === productLoadRef.current && showLoading) setLoading(false);
     }
   }
 
@@ -855,7 +858,7 @@ function StoreApp() {
         try {
           const suggestionData = await apiFetch(`/api/products/${encodeURIComponent(data.product.slug || data.product.sku || data.product.id)}/suggestions`);
           if (requestId === selectedProductRequestRef.current) {
-            const exactRelated = (Array.isArray(suggestionData.products) ? suggestionData.products : []).filter((item) => String(item.id) !== String(data.product.id) && String(item.category || "").toLowerCase() === String(data.product.category || "").toLowerCase() && (!data.product.subcategory || String(item.subcategory || "").toLowerCase() === String(data.product.subcategory).toLowerCase()));
+            const exactRelated = (Array.isArray(suggestionData.products) ? suggestionData.products : []).filter(item => String(item.id) !== String(data.product.id));
             setSuggestedProducts(exactRelated);
           }
         } catch { if (requestId === selectedProductRequestRef.current) setSuggestedProducts([]); }
@@ -1287,7 +1290,7 @@ function StoreApp() {
             <input
               type="search"
               value={search}
-              onChange={(event) => { setWishlistOnly(false); setSearch(event.target.value); setPage(1); }}
+              onChange={(event) => { setWishlistOnly(false); setCategory("All"); setSearch(event.target.value); setPage(1); }}
               placeholder="Search for products, categories or brands..."
             />
             <span className="search-icon">⌕</span>

@@ -1,6 +1,7 @@
 require("dotenv").config();
 
 const express = require("express");
+const { normalize, classifyProduct, parseSearch, productTypeSql } = require("./productRelevance");
 const cors = require("cors");
 const helmet = require("helmet");
 const { Pool } = require("pg");
@@ -349,6 +350,7 @@ function productFromRow(row) {
     slug: row.slug || slugify(row.sku || row.id),
 
     category: row.category,
+    product_type: classifyProduct(row),
 
     gender: row.gender || "",
 
@@ -1484,14 +1486,26 @@ app.get(
           where.push(`(LOWER(category) = LOWER($${params.length}))`);
         }
       }
-      if (searchTerms.length) {
-        for (const term of searchTerms) {
-          params.push(`%${term}%`);
-          const placeholder = `$${params.length}`;
-          // Every typed word must match the product name or its unique SKU.
-          // Category/description matches are excluded to avoid unrelated results.
-          where.push(`(name ILIKE ${placeholder} OR COALESCE(sku, '') ILIKE ${placeholder})`);
+      if (search) {
+        params.push(search);
+        const exactSku = "LOWER(COALESCE(sku, '')) = LOWER($" + params.length + ")";
+        const parsed = parseSearch(search);
+        const searchParts = [];
+        const skuLike = /^[a-z0-9_-]+$/i.test(search) && /[0-9]/.test(search);
+        if (skuLike) {
+          searchParts.push("COALESCE(sku, '') ILIKE '%' || $" + params.length + " || '%'");
+        } else {
+          if (parsed.type) {
+            params.push(parsed.type);
+            searchParts.push(productTypeSql + " = $" + params.length);
+          }
+          for (const term of parsed.terms) {
+            params.push("%" + term + "%");
+            const p = "$" + params.length;
+            searchParts.push("(concat_ws(' ', name, sku, category, subcategory, gender) ILIKE " + p + ")");
+          }
         }
+        where.push("(" + exactSku + " OR (" + (searchParts.length ? searchParts.join(" AND ") : "FALSE") + "))");
       }
       let orderBy = "created_at DESC";
       if (sort === "price-low") orderBy = "price ASC, created_at DESC";
@@ -1504,7 +1518,7 @@ app.get(
       params.push(pageSize, offset);
       const dataParams = [...params];
       const countParams = params.slice(0, -2);
-      const countKey = JSON.stringify({ category: category.toLowerCase(), search: normalizedSearch });
+      const countKey = JSON.stringify({ category: category.toLowerCase(), search: search.toLowerCase() });
       const cachedCount = publicProductCountCache.get(countKey);
       const nowForCount = Date.now();
 
@@ -1583,10 +1597,16 @@ app.get("/api/products/:id", async (req, res) => {
 app.get("/api/products/:id/suggestions", async (req, res) => {
   try {
     const id = String(req.params.id || "").trim();
-    const current = await pool.query(`SELECT id, category, subcategory FROM store_products WHERE active = TRUE AND LOWER(COALESCE(category, '')) <> 'grocery' AND (id = $1 OR LOWER(slug) = LOWER($1) OR LOWER(sku) = LOWER($1))`, [id]);
+    const current = await pool.query(`SELECT id, name, category, subcategory, gender FROM store_products WHERE active = TRUE AND LOWER(COALESCE(category, '')) <> 'grocery' AND (id = $1 OR LOWER(slug) = LOWER($1) OR LOWER(sku) = LOWER($1))`, [id]);
     if (!current.rows.length) return res.json({ products: [] });
     const currentProduct = current.rows[0];
-    const result = await pool.query(`SELECT * FROM store_products WHERE active = TRUE AND LOWER(COALESCE(category, '')) <> 'grocery' AND LOWER(TRIM(COALESCE(category, ''))) = LOWER(TRIM(COALESCE($1, ''))) AND LOWER(TRIM(COALESCE(subcategory, ''))) = LOWER(TRIM(COALESCE($3, ''))) AND id <> $2 ORDER BY trending DESC, best_selling DESC, rating DESC, updated_at DESC, created_at DESC LIMIT 12`, [currentProduct.category, currentProduct.id, String(currentProduct.subcategory || '').trim()]);
+    const type = classifyProduct(currentProduct);
+    if (!type) return res.json({ products: [] });
+    const result = await pool.query(
+      "SELECT * FROM store_products WHERE active = TRUE AND LOWER(COALESCE(category, '')) <> 'grocery' AND id <> $1 AND " +
+      productTypeSql + " = $2 ORDER BY (COALESCE(gender, '') = $3) DESC, trending DESC, best_selling DESC, rating DESC, updated_at DESC LIMIT 12",
+      [currentProduct.id, type, currentProduct.gender || ""]
+    );
     return res.json({ products: result.rows.map(productFromRow) });
   } catch (error) {
     console.error("Suggestions error:", error.message);

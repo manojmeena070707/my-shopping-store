@@ -3409,35 +3409,16 @@ function AdminApp() {
     }
   }
 
-  async function deleteProduct(
-    id
-  ) {
-    const confirmed =
-      window.confirm(
-        "Remove this product from the store?"
-      );
-
-    if (!confirmed) {
-      return;
-    }
-
+  async function deleteProduct(id) {
+    if (!window.confirm("Remove this product from the store?")) return;
     try {
-      await apiFetch(
-        `/api/admin/products/${id}`,
-        {
-          method: "DELETE",
-
-          headers:
-            adminHeaders(),
-        }
-      );
-
-      notify(
-        "Product removed."
-      );
-
-      await loadAdminProducts();
-      await loadDashboard();
+      await apiFetch(`/api/admin/products/${id}`, {
+        method: "DELETE",
+        headers: adminHeaders(),
+      });
+      setAdminProducts((current) => current.filter((product) => String(product.id) !== String(id)));
+      notify("Product removed.");
+      void loadDashboard();
     } catch (err) {
       handleAdminError(err);
     }

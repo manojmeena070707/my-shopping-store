@@ -6260,6 +6260,8 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 /* Slowly moving benefits and discreet horizontal category scrolling. */
 .trust-strip { scrollbar-width:none !important; padding:0 0 8px !important; scroll-behavior:auto !important; }
 .trust-strip::-webkit-scrollbar,.category-showcase-grid::-webkit-scrollbar,.categories::-webkit-scrollbar { display:none !important; }
+.showcase-rail { scrollbar-width:none !important; -ms-overflow-style:none; }
+.showcase-rail::-webkit-scrollbar { display:none !important; }
 .category-showcase-grid,.categories { scrollbar-width:none !important; -ms-overflow-style:none; }
 .trust-strip > .benefits-group { display:flex; flex:0 0 auto !important; padding:0; min-width:100% !important; min-height:0; border:0; background:transparent; }
 .benefits-group > div,.benefits-group > a { flex:1 0 auto; min-width:178px; min-height:68px; display:grid; grid-template-columns:34px 1fr; align-content:center; padding:9px 12px; background:#fff; border-right:1px solid #ead9dc; text-decoration:none; color:#211719; }

@@ -795,3 +795,55 @@ body { background:#f7f5f5; color:var(--brand-black); }
     object-fit: contain !important;
   }
 }
+
+
+/* Public storefront motion */
+@keyframes store-rise-in {
+  from { opacity: 0; translate: 0 12px; }
+  to { opacity: 1; translate: 0 0; }
+}
+@keyframes store-art-in {
+  from { opacity: 0; scale: .96; }
+  to { opacity: 1; scale: 1; }
+}
+.store .hero-card[aria-hidden="false"] .hero-copy {
+  animation: store-rise-in .55s ease-out both;
+}
+.store .hero-card[aria-hidden="false"] .hero-art {
+  animation: store-art-in .65s ease-out both;
+}
+.store .card, .store .mini-card, .store .category-tile {
+  transition: translate .22s ease, box-shadow .22s ease, border-color .22s ease;
+}
+.store .grid > .card, .store .category-showcase-grid > .category-tile {
+  animation: store-rise-in .42s ease-out both;
+}
+.store .grid > .card:nth-child(6n + 2), .store .category-showcase-grid > .category-tile:nth-child(6n + 2) { animation-delay: .045s; }
+.store .grid > .card:nth-child(6n + 3), .store .category-showcase-grid > .category-tile:nth-child(6n + 3) { animation-delay: .09s; }
+.store .grid > .card:nth-child(6n + 4), .store .category-showcase-grid > .category-tile:nth-child(6n + 4) { animation-delay: .135s; }
+.store .grid > .card:nth-child(6n + 5), .store .category-showcase-grid > .category-tile:nth-child(6n + 5) { animation-delay: .18s; }
+.store .grid > .card:nth-child(6n), .store .category-showcase-grid > .category-tile:nth-child(6n) { animation-delay: .225s; }
+.store .card img, .store .mini-card img, .store .category-tile img {
+  transition: scale .35s ease;
+}
+.store button, .store .header-button {
+  transition: translate .18s ease, scale .18s ease, background-color .18s ease, box-shadow .18s ease;
+}
+.store button:active:not(:disabled) { scale: .96; }
+.store .hero-dots button { transition: width .25s ease, background-color .25s ease; }
+@media (hover: hover) and (pointer: fine) {
+  .store .card:hover, .store .mini-card:hover, .store .category-tile:hover {
+    translate: 0 -4px;
+    box-shadow: 0 12px 25px rgba(80, 16, 25, .13);
+  }
+  .store .card:hover img, .store .mini-card:hover img, .store .category-tile:hover img { scale: 1.035; }
+  .store .hero-button:hover, .store .header-button:hover { translate: 0 -2px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .store *, .store *::before, .store *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

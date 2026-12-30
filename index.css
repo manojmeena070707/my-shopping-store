@@ -778,3 +778,20 @@ body { background:#f7f5f5; color:var(--brand-black); }
 .auth-choice-screen { display: grid; gap: 14px; padding: 8px 0 4px; }
 .auth-choice-intro { margin: 0 0 4px; color: var(--muted, #777); line-height: 1.55; text-align: center; }
 .auth-choice-button { min-height: 48px; font-weight: 700; }
+
+
+/* Keep the complete homepage banner visible on phones. */
+@media (max-width: 767px) {
+  .hero.hero-carousel .hero-track > .hero-card > .hero-art {
+    height: auto !important;
+    min-height: 0 !important;
+    width: 100%;
+  }
+  .hero.hero-carousel .hero-track > .hero-card > .hero-art img {
+    display: block;
+    width: 100%;
+    height: auto !important;
+    max-height: none !important;
+    object-fit: contain !important;
+  }
+}

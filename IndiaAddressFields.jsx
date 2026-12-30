@@ -5,7 +5,7 @@ import postalDataUrl from "./node_modules/india-pincode/data/pincodes.json.gz?ur
 let indexPromise;
 const key = (s) => String(s || "").trim().toUpperCase();
 const title = (s) => String(s || "").toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase());
-const officeName = (s) => title(String(s || "").replace(/\s+(?:B\.O|S\.O|H\.O|BO|SO|HO)\.?$/i, "").trim());
+const officeName = (s) => title(String(s || "").replace(/\s+(?:B\.?O|S\.?O|H\.?O|G\.?P\.?O|H\.?P\.?O)\.?$/i, "").trim());
 function loadIndex() {
   if (!indexPromise) indexPromise = fetch(postalDataUrl).then(r => {
     if (!r.ok) throw new Error("Address data unavailable");

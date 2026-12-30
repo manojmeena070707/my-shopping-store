@@ -1967,7 +1967,6 @@ function StoreApp() {
                       selectedProduct.category
                     }
                   </div>
-                  <small className="product-sku">SKU: {selectedProduct.sku || "Assigned by store"}</small>
 
                   <h2>
                     {
@@ -2306,7 +2305,7 @@ function StoreApp() {
                   {accountBusy ? <p>Loading your orders...</p> : customerOrders.length ? customerOrders.map((order) => {
                     const savedAddress = order.address || {};
                     const addressText = typeof savedAddress === "string" ? savedAddress : [savedAddress.line1, savedAddress.city, savedAddress.state, savedAddress.pincode].filter(Boolean).join(", ");
-                    const itemText = Array.isArray(order.items) ? order.items.map((item) => `${item.name} · SKU ${item.sku || "—"} · Qty ${item.quantity}${item.color ? ` · ${item.color}` : ""}${item.size ? ` · Size ${item.size}` : ""}${item.variants ? ` · ${Object.values(item.variants).join(" / ")}` : ""} · ${formatPrice(item.line_total || Number(item.price || 0) * Number(item.quantity || 1))}`).join("; ") : "Order items unavailable";
+                    const itemText = Array.isArray(order.items) ? order.items.map((item) => `${item.name} · Qty ${item.quantity}${item.color ? ` · ${item.color}` : ""}${item.size ? ` · Size ${item.size}` : ""}${item.variants ? ` · ${Object.values(item.variants).join(" / ")}` : ""} · ${formatPrice(item.line_total || Number(item.price || 0) * Number(item.quantity || 1))}`).join("; ") : "Order items unavailable";
                     return <article className="customer-order-card" key={order.id}>
                       <div><strong>Order #{order.id}</strong><small>Placed: {new Date(order.created_at).toLocaleString("en-IN")}</small><small>Updated: {order.updated_at ? new Date(order.updated_at).toLocaleString("en-IN") : "—"}</small></div>
                       <b>{formatPrice(order.amount)}</b>

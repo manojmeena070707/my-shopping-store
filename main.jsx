@@ -1,4 +1,6 @@
 import StoreShowcase from "./StoreShowcase";
+import IndiaAddressFields from "./IndiaAddressFields";
+import { QRCodeSVG } from "qrcode.react";
 import React, {
   useEffect,
   useRef,
@@ -314,8 +316,8 @@ function StoreApp() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [authMode, setAuthMode] = useState("choice");
-  const [registerProfile, setRegisterProfile] = useState({ name: "", phone: "", state: "", district: "", city: "", address: "", profile_photo: "" });
-  const [profileForm, setProfileForm] = useState({ name: "", phone: "", state: "", district: "", city: "", address: "", profile_photo: "" });
+  const [registerProfile, setRegisterProfile] = useState({ name: "", phone: "", state: "", district: "", city: "", pincode: "", address: "", profile_photo: "" });
+  const [profileForm, setProfileForm] = useState({ name: "", phone: "", state: "", district: "", city: "", pincode: "", address: "", profile_photo: "" });
   const [customerOrders, setCustomerOrders] = useState([]);
   const [accountTab, setAccountTab] = useState("profile");
   const [accountBusy, setAccountBusy] = useState(false);
@@ -332,6 +334,7 @@ function StoreApp() {
       phone: "",
       line1: "",
       city: "",
+      district: "",
       state: "",
       pincode: "",
     });
@@ -449,8 +452,8 @@ function StoreApp() {
     apiFetch("/api/account/profile").then((data) => {
       if (data.user) {
         setUser(data.user);
-        setProfileForm({ name: data.user.name || "", phone: data.user.phone || "", state: data.user.state || "", district: data.user.district || "", city: data.user.city || "", address: data.user.address || "", profile_photo: data.user.profile_photo || "" });
-        setAddress((current) => ({ ...current, name: data.user.name || current.name, phone: data.user.phone || current.phone, line1: data.user.address || current.line1, city: data.user.city || current.city, state: data.user.state || current.state }));
+        setProfileForm({ name: data.user.name || "", phone: data.user.phone || "", state: data.user.state || "", district: data.user.district || "", city: data.user.city || "", pincode: data.user.pincode || "", address: data.user.address || "", profile_photo: data.user.profile_photo || "" });
+        setAddress((current) => ({ ...current, name: data.user.name || current.name, phone: data.user.phone || current.phone, line1: data.user.address || current.line1, city: data.user.city || current.city, district: data.user.district || current.district, state: data.user.state || current.state, pincode: data.user.pincode || current.pincode }));
       }
     }).catch(() => {
       localStorage.removeItem("meeshoo_customer_token");
@@ -900,7 +903,7 @@ function StoreApp() {
         body: JSON.stringify(profileForm),
       });
       setUser(data.user);
-      setProfileForm({ name: data.user.name || "", phone: data.user.phone || "", state: data.user.state || "", district: data.user.district || "", city: data.user.city || "", address: data.user.address || "", profile_photo: data.user.profile_photo || "" });
+      setProfileForm({ name: data.user.name || "", phone: data.user.phone || "", state: data.user.state || "", district: data.user.district || "", city: data.user.city || "", pincode: data.user.pincode || "", address: data.user.address || "", profile_photo: data.user.profile_photo || "" });
       notify("Your account details have been saved.");
     } catch (error) {
       notify(error.message || "Unable to save your profile.");
@@ -935,14 +938,14 @@ function StoreApp() {
       if (data.token) localStorage.setItem("meeshoo_customer_token", data.token);
       setUser(data.user);
       setAccountTab("profile");
-      const nextProfile = { name: data.user.name || "", phone: data.user.phone || "", state: data.user.state || "", district: data.user.district || "", city: data.user.city || "", address: data.user.address || "", profile_photo: data.user.profile_photo || "" };
+      const nextProfile = { name: data.user.name || "", phone: data.user.phone || "", state: data.user.state || "", district: data.user.district || "", city: data.user.city || "", pincode: data.user.pincode || "", address: data.user.address || "", profile_photo: data.user.profile_photo || "" };
       setProfileForm(nextProfile);
-      setAddress((current) => ({ ...current, name: nextProfile.name, phone: nextProfile.phone, line1: nextProfile.address, city: nextProfile.city, state: nextProfile.state }));
+      setAddress((current) => ({ ...current, name: nextProfile.name, phone: nextProfile.phone, line1: nextProfile.address, city: nextProfile.city, district: nextProfile.district, state: nextProfile.state, pincode: nextProfile.pincode }));
       setLoginOpen(false);
       setEmail("");
       setPassword("");
       setAuthMode("login");
-      setRegisterProfile({ name: "", phone: "", state: "", district: "", city: "", address: "", profile_photo: "" });
+      setRegisterProfile({ name: "", phone: "", state: "", district: "", city: "", pincode: "", address: "", profile_photo: "" });
       if (pendingBuyNow) {
         setPendingBuyNow(false);
         setCheckoutOpen(true);
@@ -1091,6 +1094,7 @@ function StoreApp() {
               address: {
                 line1:
                   address.line1.trim(),
+                district: address.district.trim(),
                 city:
                   address.city.trim(),
                 state:
@@ -2206,11 +2210,7 @@ function StoreApp() {
                   <div className="field"><label>Full Name</label><input required value={profileForm.name} onChange={(e) => setProfileForm(v => ({...v,name:e.target.value}))}/></div>
                   <div className="field"><label>Mobile Number</label><input required inputMode="numeric" maxLength={10} value={profileForm.phone} onChange={(e) => setProfileForm(v => ({...v,phone:e.target.value.replace(/\D/g,"").slice(0,10)}))}/></div>
                   <div className="field"><label>Email ID</label><input value={user.email} disabled /></div>
-                  <div className="form-grid">
-                    <div className="field"><label>State</label><input required value={profileForm.state} onChange={(e) => setProfileForm(v => ({...v,state:e.target.value}))}/></div>
-                    <div className="field"><label>District</label><input required value={profileForm.district} onChange={(e) => setProfileForm(v => ({...v,district:e.target.value}))}/></div>
-                    <div className="field"><label>City</label><input required value={profileForm.city} onChange={(e) => setProfileForm(v => ({...v,city:e.target.value}))}/></div>
-                  </div>
+                  <IndiaAddressFields value={profileForm} onChange={patch => setProfileForm(v => ({...v,...patch}))} />
                   <div className="field"><label>Full Address</label><textarea required rows="3" value={profileForm.address} onChange={(e) => setProfileForm(v => ({...v,address:e.target.value}))}/></div>
                   <button className="primary full" disabled={accountBusy}>{accountBusy ? "Saving..." : "Save Profile"}</button>
                 </form>
@@ -2252,11 +2252,7 @@ function StoreApp() {
                 <div className="field"><label>Mobile Number</label><input required inputMode="numeric" maxLength={10} value={registerProfile.phone} onChange={(e) => setRegisterProfile(v => ({...v,phone:e.target.value.replace(/\D/g,"").slice(0,10)}))} autoComplete="tel" placeholder="10-digit mobile number"/></div>
               </>}
               <div className="field"><label>Email ID</label><input type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" required autoComplete="email"/></div>
-              {authMode === "register" && <div className="form-grid">
-                <div className="field"><label>State</label><input required value={registerProfile.state} onChange={(e) => setRegisterProfile(v => ({...v,state:e.target.value}))} placeholder="State"/></div>
-                <div className="field"><label>District</label><input required value={registerProfile.district} onChange={(e) => setRegisterProfile(v => ({...v,district:e.target.value}))} placeholder="District"/></div>
-                <div className="field"><label>City</label><input required value={registerProfile.city} onChange={(e) => setRegisterProfile(v => ({...v,city:e.target.value}))} placeholder="City"/></div>
-              </div>}
+              {authMode === "register" && <IndiaAddressFields value={registerProfile} onChange={patch => setRegisterProfile(v => ({...v,...patch}))} />}
               {authMode === "register" && <div className="field"><label>Full Address</label><textarea required rows="3" value={registerProfile.address} onChange={(e) => setRegisterProfile(v => ({...v,address:e.target.value}))} placeholder="House number, street, area, landmark"/></div>}
               {authMode === "register" && <div className="field"><label>Profile Photo (Optional)</label><input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => handleCustomerPhoto(event, "register")}/>{registerProfile.profile_photo && <img src={registerProfile.profile_photo} alt="Profile preview" className="profile-photo-preview"/>}</div>}
               <div className="field"><label>Password</label><input type="password" value={password} onChange={(event) => setPassword(event.target.value)} minLength={authMode === "register" ? 8 : undefined} autoComplete={authMode === "register" ? "new-password" : "current-password"} placeholder={authMode === "register" ? "Create password (minimum 8 characters)" : "Enter your password"} required/>{authMode === "register" && <small className="muted">Use at least 8 characters.</small>}</div>
@@ -2286,80 +2282,10 @@ function StoreApp() {
             Delivery Details
           </h3>
 
-          {[
-            [
-              "name",
-              "Full Name",
-              "Full name",
-            ],
-            [
-              "phone",
-              "Mobile Number",
-              "10-digit mobile number",
-            ],
-            [
-              "line1",
-              "Address",
-              "House number, street, area",
-            ],
-            [
-              "city",
-              "City",
-              "City",
-            ],
-            [
-              "state",
-              "State",
-              "State",
-            ],
-            [
-              "pincode",
-              "PIN Code",
-              "6-digit PIN code",
-            ],
-          ].map(
-            ([
-              name,
-              label,
-              placeholder,
-            ]) => (
-              <div
-                className="field"
-                key={name}
-              >
-                <label>
-                  {label}
-                </label>
-
-                <input
-                  name={name}
-                  list={name === "city" ? "india-city-options" : name === "state" ? "india-state-options" : undefined}
-                  autoComplete={name === "city" ? "address-level2" : name === "state" ? "address-level1" : undefined}
-                  value={
-                    address[name]
-                  }
-                  onChange={
-                    updateAddress
-                  }
-                  placeholder={
-                    placeholder
-                  }
-                  maxLength={
-                    name ===
-                    "phone"
-                      ? 10
-                      : name ===
-                        "pincode"
-                      ? 6
-                      : undefined
-                  }
-                />
-              </div>
-            )
-          )}
-
-          <datalist id="india-state-options">{["Andhra Pradesh","Arunachal Pradesh","Assam","Bihar","Chhattisgarh","Goa","Gujarat","Haryana","Himachal Pradesh","Jharkhand","Karnataka","Kerala","Madhya Pradesh","Maharashtra","Manipur","Meghalaya","Mizoram","Nagaland","Odisha","Punjab","Rajasthan","Sikkim","Tamil Nadu","Telangana","Tripura","Uttar Pradesh","Uttarakhand","West Bengal","Delhi","Jammu and Kashmir","Ladakh","Puducherry"].map((item) => <option key={item} value={item} />)}</datalist>
-          <datalist id="india-city-options">{["Mumbai","Delhi","New Delhi","Bengaluru","Hyderabad","Ahmedabad","Chennai","Kolkata","Pune","Jaipur","Lucknow","Kanpur","Nagpur","Indore","Bhopal","Patna","Varanasi","Prayagraj","Gorakhpur","Balrampur","Surat","Vadodara","Thane","Nashik","Agra","Noida","Ghaziabad","Meerut","Ranchi","Raipur","Bhubaneswar","Kochi","Coimbatore","Visakhapatnam","Vijayawada","Guntur","Tirupati","Warangal","Mysuru","Mangaluru","Hubballi","Belagavi","Aurangabad","Chhatrapati Sambhajinagar","Kolhapur","Solapur","Amravati","Jabalpur","Gwalior","Ujjain","Sagar","Dewas","Rewa","Kota","Jodhpur","Udaipur","Ajmer","Bikaner","Alwar","Gurugram","Faridabad","Panipat","Sonipat","Ambala","Dehradun","Haridwar","Roorkee","Haldwani","Srinagar","Jammu","Amritsar","Ludhiana","Jalandhar","Patiala","Chandigarh","Shimla","Dharamshala","Siliguri","Durgapur","Asansol","Howrah","Cuttack","Puri","Rourkela","Jamshedpur","Dhanbad","Bokaro","Bilaspur","Korba","Durg","Bhilai","Gaya","Muzaffarpur","Bhagalpur","Purnia","Bareilly","Moradabad","Aligarh","Mathura","Firozabad","Jhansi","Ayodhya","Sultanpur","Azamgarh","Jaunpur","Mirzapur","Basti","Deoria","Kushinagar","Mau","Sitapur","Hardoi","Unnao","Raebareli","Etawah","Mainpuri","Shahjahanpur","Rampur","Saharanpur","Hapur","Bulandshahr","Greater Noida","Panaji","Margao","Vasco da Gama","Puducherry","Imphal","Shillong","Aizawl","Kohima","Agartala","Itanagar","Gangtok"].map((item) => <option key={item} value={item} />)}</datalist>
+          <div className="field"><label>Full Name</label><input name="name" value={address.name} onChange={updateAddress} placeholder="Full name" /></div>
+          <div className="field"><label>Mobile Number</label><input name="phone" inputMode="tel" maxLength={10} value={address.phone} onChange={updateAddress} placeholder="10-digit mobile number" /></div>
+          <div className="field"><label>Address</label><input name="line1" value={address.line1} onChange={updateAddress} placeholder="House number, street, area" /></div>
+          <IndiaAddressFields value={address} onChange={patch => setAddress(current => ({...current, ...patch}))} />
           <div className="field">
             <label>Gift Code / Coupon</label>
             <div style={{ display: "flex", gap: "8px" }}>
@@ -2448,11 +2374,10 @@ function StoreApp() {
                 amount: orderInfo?.amount,
                 orderId: orderInfo?.order_id,
               });
-              const qrUrl = paymentSettings.qr_image || buildQrUrl(upiUri);
               return (
                 <>
                   <div className="qr-card">
-                    <img className="qr" src={qrUrl} alt="UPI payment QR code" loading="eager" />
+                    <QRCodeSVG className="qr" value={upiUri} size={240} level="M" title="UPI payment QR code" />
                     <strong>{formatPrice(orderInfo?.amount)}</strong>
                     <span>Scan with any UPI app</span>
                   </div>

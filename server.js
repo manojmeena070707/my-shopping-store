@@ -596,6 +596,7 @@ async function initializeDatabase() {
   await pool.query(`ALTER TABLE store_users ADD COLUMN IF NOT EXISTS password_hash TEXT`);
   await pool.query(`ALTER TABLE store_users ADD COLUMN IF NOT EXISTS state VARCHAR(120)`);
   await pool.query(`ALTER TABLE store_users ADD COLUMN IF NOT EXISTS district VARCHAR(120)`);
+  await pool.query(`ALTER TABLE store_users ADD COLUMN IF NOT EXISTS pincode VARCHAR(6)`);
   await pool.query(`ALTER TABLE store_users ADD COLUMN IF NOT EXISTS city VARCHAR(120)`);
   await pool.query(`ALTER TABLE store_users ADD COLUMN IF NOT EXISTS address TEXT`);
   await pool.query(`ALTER TABLE store_users ADD COLUMN IF NOT EXISTS profile_photo TEXT`);
@@ -1347,6 +1348,7 @@ app.post("/api/auth/register", customerAuthLimiter, async (req, res) => {
     const state = String(req.body.state || "").trim().slice(0, 120);
     const district = String(req.body.district || "").trim().slice(0, 120);
     const city = String(req.body.city || "").trim().slice(0, 120);
+    const pincode = /^\d{6}$/.test(String(req.body.pincode || "")) ? String(req.body.pincode) : "";
     const address = String(req.body.address || "").trim().slice(0, 1500);
     const profilePhoto = String(req.body.profile_photo || "").trim();
     if (!validateEmail(email)) return res.status(400).json({ message: "Please enter a valid email address." });
@@ -1356,15 +1358,15 @@ app.post("/api/auth/register", customerAuthLimiter, async (req, res) => {
     const passwordHash = await bcrypt.hash(password, 12);
     // Allow a legacy email-only customer row (created by an older order) to set their first password.
     const result = await pool.query(
-      `INSERT INTO store_users (email, name, phone, state, district, city, address, profile_photo, password_hash)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+      `INSERT INTO store_users (email, name, phone, state, district, city, address, profile_photo, password_hash, pincode)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
        ON CONFLICT (email) DO UPDATE SET
          name = EXCLUDED.name, phone = EXCLUDED.phone, state = EXCLUDED.state,
-         district = EXCLUDED.district, city = EXCLUDED.city, address = EXCLUDED.address,
+         district = EXCLUDED.district, city = EXCLUDED.city, pincode = EXCLUDED.pincode, address = EXCLUDED.address,
          profile_photo = COALESCE(EXCLUDED.profile_photo, store_users.profile_photo), password_hash = EXCLUDED.password_hash
        WHERE store_users.password_hash IS NULL
-       RETURNING id, email, name, phone, state, district, city, address, profile_photo, created_at`,
-      [email, name, phone, state, district, city, address, profilePhoto || null, passwordHash]
+       RETURNING id, email, name, phone, state, district, city, pincode, address, profile_photo, created_at`,
+      [email, name, phone, state, district, city, address, profilePhoto || null, passwordHash, pincode]
     );
     if (!result.rows.length) return res.status(409).json({ message: "An account with this email already exists. Please login instead." });
     const user = result.rows[0];
@@ -1381,7 +1383,7 @@ app.post("/api/auth/login", customerAuthLimiter, async (req, res) => {
     const email = normalizeEmail(req.body.email);
     const password = String(req.body.password || "");
     if (!validateEmail(email) || !password) return res.status(400).json({ message: "Enter a valid email address and password." });
-    const result = await pool.query(`SELECT id, email, name, phone, state, district, city, address, profile_photo, password_hash, created_at FROM store_users WHERE email = $1 LIMIT 1`, [email]);
+    const result = await pool.query(`SELECT id, email, name, phone, state, district, city, pincode, address, profile_photo, password_hash, created_at FROM store_users WHERE email = $1 LIMIT 1`, [email]);
     if (!result.rows.length || !result.rows[0].password_hash) return res.status(401).json({ message: "Incorrect email or password. If you are new, create an account first." });
     const matches = await bcrypt.compare(password, result.rows[0].password_hash);
     if (!matches) return res.status(401).json({ message: "Incorrect email or password." });
@@ -1396,7 +1398,7 @@ app.post("/api/auth/login", customerAuthLimiter, async (req, res) => {
 
 app.get("/api/account/profile", requireCustomer, async (req, res) => {
   try {
-    const result = await pool.query(`SELECT id, email, name, phone, state, district, city, address, profile_photo, created_at FROM store_users WHERE id = $1 AND email = $2 LIMIT 1`, [req.customer.id, req.customer.email]);
+    const result = await pool.query(`SELECT id, email, name, phone, state, district, city, pincode, address, profile_photo, created_at FROM store_users WHERE id = $1 AND email = $2 LIMIT 1`, [req.customer.id, req.customer.email]);
     if (!result.rows.length) return res.status(404).json({ message: "Customer account not found." });
     return res.json({ success: true, user: result.rows[0] });
   } catch (error) {
@@ -1412,13 +1414,14 @@ app.put("/api/account/profile", requireCustomer, async (req, res) => {
     const state = String(req.body.state || "").trim().slice(0, 120);
     const district = String(req.body.district || "").trim().slice(0, 120);
     const city = String(req.body.city || "").trim().slice(0, 120);
+    const pincode = /^\d{6}$/.test(String(req.body.pincode || "")) ? String(req.body.pincode) : "";
     const address = String(req.body.address || "").trim().slice(0, 1500);
     const profilePhoto = String(req.body.profile_photo || "").trim();
     if (!name || !validatePhone(phone) || !state || !district || !city || !address) return res.status(400).json({ message: "Please complete all profile fields with a valid 10-digit mobile number." });
     if (profilePhoto && (!/^data:image\/(jpeg|png|webp);base64,/i.test(profilePhoto) || profilePhoto.length > 8 * 1024 * 1024)) return res.status(400).json({ message: "Profile photo must be a compressed JPG, PNG or WebP image under 6 MB." });
     const result = await pool.query(
-      `UPDATE store_users SET name=$1, phone=$2, state=$3, district=$4, city=$5, address=$6, profile_photo=$7 WHERE id=$8 AND email=$9 RETURNING id,email,name,phone,state,district,city,address,profile_photo,created_at`,
-      [name, phone, state, district, city, address, profilePhoto || null, req.customer.id, req.customer.email]
+      `UPDATE store_users SET name=$1, phone=$2, state=$3, district=$4, city=$5, address=$6, profile_photo=$7, pincode=$10 WHERE id=$8 AND email=$9 RETURNING id,email,name,phone,state,district,city,pincode,address,profile_photo,created_at`,
+      [name, phone, state, district, city, address, profilePhoto || null, req.customer.id, req.customer.email, pincode]
     );
     if (!result.rows.length) return res.status(404).json({ message: "Customer account not found." });
     return res.json({ success: true, user: result.rows[0] });

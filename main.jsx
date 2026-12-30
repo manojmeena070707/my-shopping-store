@@ -1,3 +1,4 @@
+import BrandRail from "./BrandRail";
 import BlackFridaySale from "./BlackFridaySale";
 import StoreShowcase from "./StoreShowcase";
 import IndiaAddressFields from "./IndiaAddressFields";
@@ -315,6 +316,8 @@ function StoreApp() {
   const [search, setSearch] =
     useState("");
 
+  const [selectedBrand, setSelectedBrand] = useState("");
+  const [availableBrands, setAvailableBrands] = useState([]);
   const [category, setCategory] =
     useState("All");
 
@@ -549,6 +552,7 @@ function StoreApp() {
 
     loadCategories();
     loadHomepage();
+    apiFetch("/api/brands").then(data => setAvailableBrands(Array.isArray(data.brands) ? data.brands : [])).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -557,7 +561,7 @@ function StoreApp() {
     }, search.trim() ? 250 : 0);
 
     return () => { clearTimeout(timer); ++productLoadRef.current; };
-  }, [search, category, sort, page]);
+  }, [search, category, selectedBrand, sort, page]);
 
   useEffect(() => {
     const match = window.location.pathname.match(/^\/product\/([^/]+)\/?$/i);
@@ -633,6 +637,7 @@ function StoreApp() {
       params.set("limit", String(PRODUCTS_PER_PAGE));
       params.set("sort", sort);
       if (category && category !== "All") params.set("category", category);
+      if (selectedBrand) params.set("brand", selectedBrand);
       if (search.trim()) params.set("search", search.trim());
 
       const data = await apiFetch(`/api/products?${params.toString()}`);
@@ -644,7 +649,7 @@ function StoreApp() {
       setTotalPages(Math.max(1, Number(data.totalPages || 1)));
 
       // Only cache the first/default page. This stays small and makes repeat visits fast.
-      if (page === 1 && category === "All" && !search.trim() && sort === "popular") {
+      if (page === 1 && category === "All" && !selectedBrand && !search.trim() && sort === "popular") {
         try {
           localStorage.setItem(
             "meeshoo_products_cache",
@@ -702,7 +707,14 @@ function StoreApp() {
   useEffect(() => {
     if (sort === "sale" && (wishlistOnly || search.trim() || category !== "All")) setSort("popular");
   }, [sort, wishlistOnly, search, category]);
-  const filteredBrowse = Boolean(wishlistOnly || search.trim() || sort === "sale" || (category && category !== "All"));
+  useEffect(() => {
+    if (selectedBrand && (wishlistOnly || search.trim() || category !== "All" || sort === "sale")) setSelectedBrand("");
+  }, [selectedBrand, wishlistOnly, search, category, sort]);
+  function openCategoryBrowser() {
+    setSelectedBrand(""); setCategory("All"); setSearch(""); setWishlistOnly(false); setSort("popular"); setPage(1);
+    window.setTimeout(() => (document.getElementById("shop-categories") || document.getElementById("catalog"))?.scrollIntoView({behavior:"smooth"}), 0);
+  }
+  const filteredBrowse = Boolean(wishlistOnly || search.trim() || selectedBrand || sort === "sale" || (category && category !== "All"));
   // Auto-slide the homepage product rail every 2 seconds.
   // It uses the existing product cards and does not touch cart/payment logic.
   useEffect(() => {
@@ -1366,6 +1378,7 @@ function StoreApp() {
             className="logo"
             onClick={() => {
               setCategory("All");
+              setSelectedBrand("");
               setSearch("");
               setSort("popular");
               setWishlistOnly(false);
@@ -1380,7 +1393,7 @@ function StoreApp() {
             <input
               type="search"
               value={search}
-              onChange={(event) => { setWishlistOnly(false); setCategory("All"); setSearch(event.target.value); setPage(1); }}
+              onChange={(event) => { setWishlistOnly(false); setSelectedBrand(""); setCategory("All"); setSearch(event.target.value); setPage(1); }}
               placeholder="Search for products, categories or brands..."
             />
             <span className="search-icon">⌕</span>
@@ -1403,12 +1416,12 @@ function StoreApp() {
         </div>
 
         <nav className="main-nav">
-          <button className="all-categories" onClick={() => document.getElementById("catalog")?.scrollIntoView({behavior:"smooth"})}>☰ All Categories⌄</button>
-          <button className="nav-link active" onClick={() => window.scrollTo({top:0,behavior:"smooth"})}>Home</button>
-          <button className="nav-link" onClick={() => document.getElementById("catalog")?.scrollIntoView({behavior:"smooth"})}>Categories</button>
-          <button className="nav-link" onClick={() => { setWishlistOnly(false); setCategory("All"); setSearch(""); setSort("new-arrival"); setPage(1); document.getElementById("catalog")?.scrollIntoView({behavior:"smooth"}); }}>New Arrivals</button>
+          <button className="all-categories" onClick={openCategoryBrowser}>☰ All Categories⌄</button>
+          <button className="nav-link active" onClick={() => { setSelectedBrand(""); setCategory("All"); setSearch(""); setWishlistOnly(false); setSort("popular"); setPage(1); window.scrollTo({top:0,behavior:"smooth"}); }}>Home</button>
+          <button className="nav-link" onClick={openCategoryBrowser}>Categories</button>
+          <button className="nav-link" onClick={() => { setWishlistOnly(false); setSelectedBrand(""); setCategory("All"); setSearch(""); setSort("new-arrival"); setPage(1); document.getElementById("catalog")?.scrollIntoView({behavior:"smooth"}); }}>New Arrivals</button>
           <button className="nav-link" onClick={() => document.getElementById("trending-products")?.scrollIntoView({behavior:"smooth"})}>Trending Products</button>
-          <button className="nav-link hot" onClick={() => { setWishlistOnly(false); setCategory("All"); setSearch(""); setSort("discount"); setPage(1); document.getElementById("catalog")?.scrollIntoView({behavior:"smooth"}); }}>Offers <em>HOT</em></button>
+          <button className="nav-link hot" onClick={() => { setWishlistOnly(false); setSelectedBrand(""); setCategory("All"); setSearch(""); setSort("discount"); setPage(1); document.getElementById("catalog")?.scrollIntoView({behavior:"smooth"}); }}>Offers <em>HOT</em></button>
           <button className="nav-link" onClick={() => setNotice("Track Order is available from the Orders section.")}>Track Order</button>
           <a className="nav-link" href={homepage.settings.telegram_url || "https://t.me/MeeshooShopping"} target="_blank" rel="noreferrer">Contact Us</a>
         </nav>
@@ -1476,11 +1489,11 @@ function StoreApp() {
 
       {homepageReady && saleMaxDiscount !== null && <BlackFridaySale maxDiscount={saleMaxDiscount} blocked={Boolean(offerOpen || cartOpen || loginOpen || checkoutOpen || paymentOpen || selectedProduct || sort === "sale")}
         onShop={() => {
-          setWishlistOnly(false); setCategory("All"); setSearch(""); setSort("sale"); setPage(1);
+          setWishlistOnly(false); setSelectedBrand(""); setCategory("All"); setSearch(""); setSort("sale"); setPage(1);
           document.getElementById("catalog")?.scrollIntoView({behavior:"smooth"});
         }} />}
       {!filteredBrowse && homepage.settings.show_categories !== false && <StoreShowcase categories={categories}
-        onCategory={(item) => { setCategory(item); document.getElementById("catalog")?.scrollIntoView({behavior:"smooth"}); }}
+        onCategory={(item) => { setSelectedBrand(""); setCategory(item); document.getElementById("catalog")?.scrollIntoView({behavior:"smooth"}); }}
         onViewAll={() => document.getElementById("catalog")?.scrollIntoView({behavior:"smooth"})} />}
       {!filteredBrowse && homepage.settings.show_deals !== false && products.some((product) => Number(product.discount) > 0) && <section className="deals-section">
         <div className="section-title">
@@ -1544,7 +1557,7 @@ function StoreApp() {
       >
         <div className="section-title">
           <h2>
-            {wishlistOnly ? "Your Wishlist" : sort === "sale" ? "Black Friday Deals" : "Explore Products"}
+            {wishlistOnly ? "Your Wishlist" : selectedBrand ? selectedBrand + " Products" : sort === "sale" ? "Black Friday Deals" : "Explore Products"}
           </h2>
 
           <span className="result-count">
@@ -1555,27 +1568,9 @@ function StoreApp() {
           </span>
         </div>
 
-        <div className="categories">
-          {categories.filter((item) => !["grocery", "mobile", "mobiles", "mobile accessories", "laptop", "laptops", "laptop accessories"].includes(String(item).trim().toLowerCase())).map(
-            (item) => (
-              <button
-                key={item}
-                className={`category ${
-                  category === item
-                    ? "active"
-                    : ""
-                }`}
-                onClick={() => {
-                  setWishlistOnly(false);
-                  setCategory(item);
-                  setPage(1);
-                }}
-              >
-                <span className="category-icon">{({All:"🛍️",Women:"👗",Men:"👔",Electronics:"📱",Mobiles:"📱","Mobile Accessories":"📱",Laptops:"💻","Laptop Accessories":"💻",Beauty:"💄",Footwear:"👟",Home:"🏠",Kitchen:"🍳",Accessories:"👜",Kids:"🧸",Sports:"⚽",Bags:"👜",Jewellery:"💎",Watches:"⌚"})[item] || "🛍️"}</span> {item}
-              </button>
-            )
-          )}
-        </div>
+        <BrandRail brands={availableBrands} selected={selectedBrand} onSelect={name => {
+          setSelectedBrand(name); setWishlistOnly(false); setCategory("All"); setSearch(""); setSort("popular"); setPage(1);
+        }} />
 
         <div className="toolbar">
 
@@ -3253,6 +3248,7 @@ function AdminApp() {
       colors: Array.isArray(product.colors) ? product.colors : [],
       variants: Array.isArray(product.variants) ? product.variants : [],
       specifications: Array.isArray(product.specifications) ? product.specifications : [],
+      brand: product.brand || "",
       manufacturer_info: product.manufacturer_info || "",
       warranty: product.warranty || "",
 
@@ -3817,6 +3813,7 @@ function AdminApp() {
                       required
                     />
 
+                    <div className="field"><label>Brand</label><input name="brand" value={productForm.brand || ""} onChange={updateProductForm} placeholder="e.g. Nike, Adidas, Bata" maxLength={80}/></div>
                     <div className="field"><label>Product SKU</label><input name="sku" value={productForm.sku || ""} onChange={updateProductForm} placeholder="Leave blank to auto-generate a unique SKU"/><small className="muted">Every saved product receives its own unique SKU for catalog and Meta Ads matching.</small></div>
 
                     <AdminField
@@ -4904,6 +4901,7 @@ function emptyProduct() {
     colors: [],
     variants: [],
     specifications: [],
+    brand: "",
     manufacturer_info: "",
     warranty: "",
     rating: 0,

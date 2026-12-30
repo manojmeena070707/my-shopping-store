@@ -1,0 +1,17 @@
+.brand-rail-section { margin:18px 0 22px; padding:15px 0 9px; border:1px solid #ead8d8; border-radius:18px; background:linear-gradient(120deg,#fff9f2,#fff 48%,#faf0ef); overflow:hidden; }
+.brand-rail-title { display:flex; justify-content:space-between; align-items:center; padding:0 16px 9px; gap:12px; }
+.brand-rail-title span { color:#8e4b35; font-size:9px; letter-spacing:.16em; font-weight:900; }
+.brand-rail-title h3 { margin:2px 0 0; color:#39131a; font-size:20px; line-height:1.2; }
+.brand-all { border:1px solid #e0c3bd; border-radius:99px; padding:7px 12px; color:#70222b; background:#fff; font-size:12px; font-weight:800; white-space:nowrap; }
+.brand-all.is-active { background:#711923; color:white; border-color:#711923; }
+.brand-rail { display:flex; overflow-x:auto; scrollbar-width:none; scroll-behavior:auto; padding:5px 0 8px; }
+.brand-rail::-webkit-scrollbar { display:none; }
+.brand-rail-group { display:flex; flex:0 0 auto; gap:10px; padding:0 10px 0 0; }
+.brand-card { flex:0 0 118px; min-height:53px; padding:5px 8px; border:1px solid #e4d1cd; border-radius:11px; background:#fff; color:#242025; box-shadow:0 3px 9px #59252b0c; font-size:16px; font-weight:850; line-height:1.1; text-align:center; white-space:nowrap; transition:background .2s,border-color .2s,transform .2s; }
+.brand-card.serif { font-family:Georgia,serif; font-weight:700; }
+.brand-card.script { font-family:Georgia,serif; font-style:italic; font-weight:800; font-size:19px; }
+.brand-card.sport { font-style:italic; font-weight:950; letter-spacing:-.04em; text-transform:uppercase; }
+.brand-card:hover,.brand-card.is-active { border-color:#9d2332; background:#fff4ed; color:#831826; }
+.brand-card:hover { transform:translateY(-2px); }
+@media(max-width:600px) { .brand-rail-section { border-radius:14px; } .brand-card { flex-basis:105px; min-height:46px; font-size:14px; } .brand-rail-title h3 { font-size:18px; } }
+@media(prefers-reduced-motion:reduce) { .brand-card { transition:none; } }

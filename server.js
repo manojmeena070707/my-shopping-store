@@ -350,6 +350,7 @@ function productFromRow(row) {
     slug: row.slug || slugify(row.sku || row.id),
 
     category: row.category,
+    brand: row.brand || "",
     product_type: classifyProduct(row),
 
     gender: row.gender || "",
@@ -831,6 +832,7 @@ async function initializeDatabase() {
   await pool.query(`ALTER TABLE store_products ADD COLUMN IF NOT EXISTS colors JSONB NOT NULL DEFAULT '[]'::jsonb`);
   await pool.query(`ALTER TABLE store_products ADD COLUMN IF NOT EXISTS variants JSONB NOT NULL DEFAULT '[]'::jsonb`);
   await pool.query(`ALTER TABLE store_products ADD COLUMN IF NOT EXISTS specifications JSONB NOT NULL DEFAULT '[]'::jsonb`);
+  await pool.query(`ALTER TABLE store_products ADD COLUMN IF NOT EXISTS brand TEXT NOT NULL DEFAULT ''`);
   await pool.query(`ALTER TABLE store_products ADD COLUMN IF NOT EXISTS manufacturer_info TEXT NOT NULL DEFAULT ''`);
   await pool.query(`ALTER TABLE store_products ADD COLUMN IF NOT EXISTS warranty TEXT NOT NULL DEFAULT ''`);
 
@@ -1445,6 +1447,7 @@ app.get(
   async (req, res) => {
     try {
       const category = String(req.query.category || "").trim();
+      const brand = String(req.query.brand || "").trim().slice(0, 80);
       const search = String(req.query.search || "").trim();
       const normalizedSearch = search.toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, " ").replace(/\s+/g, " ").trim();
       const searchTerms = normalizedSearch.split(" ").filter(Boolean);
@@ -1455,7 +1458,7 @@ app.get(
       const pageSize = Number.isInteger(requestedPageSize)
         ? Math.min(60, Math.max(12, requestedPageSize))
         : 40;
-      const cacheKey = JSON.stringify({ category: category.toLowerCase(), search: search.toLowerCase(), sort, page, pageSize });
+      const cacheKey = JSON.stringify({ category: category.toLowerCase(), brand: brand.toLowerCase(), search: search.toLowerCase(), sort, page, pageSize });
       const now = Date.now();
       const cached = publicProductsCache.get(cacheKey);
       if (cached && now - cached.time < PRODUCT_CACHE_TTL_MS) {
@@ -1465,6 +1468,11 @@ app.get(
       const params = [];
       const where = ["active = TRUE", "LOWER(COALESCE(category, '')) <> 'grocery'"];
       if (sort === "sale") where.push("discount > 0");
+      if (brand) {
+        params.push(brand);
+        const p = "$" + params.length;
+        where.push("(LOWER(COALESCE(brand, '')) = LOWER(" + p + ") OR (COALESCE(brand, '') = '' AND strpos(LOWER(name), LOWER(" + p + ")) > 0))");
+      }
       if (category && category.toLowerCase() !== "all") {
         params.push(category);
         const cat = category.toLowerCase();
@@ -1503,7 +1511,7 @@ app.get(
           for (const term of parsed.terms) {
             params.push("%" + term + "%");
             const p = "$" + params.length;
-            searchParts.push("(concat_ws(' ', name, sku, category, subcategory, gender) ILIKE " + p + ")");
+            searchParts.push("(concat_ws(' ', name, sku, category, subcategory, gender, brand) ILIKE " + p + ")");
           }
         }
         where.push("(" + exactSku + " OR (" + (searchParts.length ? searchParts.join(" AND ") : "FALSE") + "))");
@@ -1519,13 +1527,13 @@ app.get(
       params.push(pageSize, offset);
       const dataParams = [...params];
       const countParams = params.slice(0, -2);
-      const countKey = JSON.stringify({ category: category.toLowerCase(), search: search.toLowerCase(), sale: sort === "sale" });
+      const countKey = JSON.stringify({ category: category.toLowerCase(), brand: brand.toLowerCase(), search: search.toLowerCase(), sale: sort === "sale" });
       const cachedCount = publicProductCountCache.get(countKey);
       const nowForCount = Date.now();
 
       const [result, countResult] = await Promise.all([
         pool.query(
-          `SELECT id, name, sku, slug, category, gender, subcategory, price, mrp, discount, rating, reviews, stock, sizes,
+          `SELECT id, name, sku, slug, category, brand, gender, subcategory, price, mrp, discount, rating, reviews, stock, sizes,
                   CASE
                     WHEN cardinality(images) > 0
                     THEN ARRAY[images[1]]
@@ -1572,6 +1580,16 @@ app.get(
 /* =========================================================
    PUBLIC PRODUCT DETAIL
    ========================================================= */
+
+app.get("/api/brands", async (req, res) => {
+  try {
+    const result = await pool.query("SELECT DISTINCT TRIM(brand) AS brand FROM store_products WHERE active = TRUE AND COALESCE(TRIM(brand), '') <> '' ORDER BY brand");
+    return res.json({ brands: result.rows.map(row => row.brand) });
+  } catch (error) {
+    console.error("Brands error:", error.message);
+    return res.status(500).json({ brands: [] });
+  }
+});
 
 app.get("/api/products/:id", async (req, res) => {
   try {
@@ -2919,14 +2937,15 @@ app.post(
               trending,
               best_selling,
               new_arrival,
-              featured
+              featured,
+              brand
             )
 
           VALUES
             (
               $1,$2,$3,$4,$5,$6,$7,$8,
               $9,$10,$11,$12,$13,
-              $14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26
+              $14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27
             )
 
           RETURNING *
@@ -2980,6 +2999,7 @@ app.post(
             bestSelling,
             newArrival,
             featured,
+            String(body.brand || "").trim().slice(0, 80),
           ]
         );
 
@@ -3224,6 +3244,7 @@ app.put(
             best_selling = $23,
             new_arrival = $24,
             featured = $25,
+            brand = $27,
             updated_at = CURRENT_TIMESTAMP
 
           WHERE
@@ -3258,6 +3279,7 @@ app.put(
             newArrival,
             featured,
             id,
+            String(body.brand ?? current.brand ?? "").trim().slice(0, 80),
           ]
         );
 
